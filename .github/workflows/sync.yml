@@ -19,6 +19,8 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -35,3 +37,21 @@ jobs:
           DOMAIN_MAP: ${{ secrets.DOMAIN_MAP }}
           MAX_RECORDS: ${{ inputs.max_records || secrets.MAX_RECORDS || '2' }}
           PREFER_COLO: ${{ inputs.prefer_colo || secrets.PREFER_COLO || '' }}
+
+      # GitHub disables scheduled workflows after 60 days without repo commits.
+      # Commit a timestamp every 30 days to keep the schedule alive.
+      - name: Keep repository active
+        run: |
+          set -euo pipefail
+          last_commit=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          idle_days=$(( (now - last_commit) / 86400 ))
+          echo "Days since last commit: $idle_days"
+          if [ "$idle_days" -ge 30 ]; then
+            date -u +"keepalive %Y-%m-%dT%H:%M:%SZ" > .keepalive
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .keepalive
+            git commit -m "chore: keepalive $(date -u +%F)"
+            git push
+          fi
